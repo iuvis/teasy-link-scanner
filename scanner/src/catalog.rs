@@ -12,6 +12,7 @@ struct CatalogFile {
     shorteners: Vec<String>,
     escape_markers: Vec<String>,
     own_domains: Vec<String>,
+    own_site_name: String,
     words: WordsFile,
     emoji: EmojiFile,
 }
@@ -133,6 +134,8 @@ pub struct Catalog {
     shorteners: HashSet<String>,
     escape_markers: Vec<String>,
     own_domains: HashSet<String>,
+    /// `<meta property="og:site_name" content="...">` that marks our pages on custom domains.
+    pub own_site_name: String,
     words_re: Regex,
     words: Vec<(String, WordKind)>, // index = capture group - 1
     emoji: Vec<(String, String, EmojiKind)>, // (normalized, original, kind)
@@ -190,6 +193,7 @@ impl Catalog {
             shorteners: f.shorteners.into_iter().map(|s| s.to_ascii_lowercase()).collect(),
             escape_markers: f.escape_markers.into_iter().map(|m| m.to_ascii_lowercase()).collect(),
             own_domains: f.own_domains.into_iter().map(|d| d.to_ascii_lowercase()).collect(),
+            own_site_name: f.own_site_name,
             words_re,
             words,
             emoji,

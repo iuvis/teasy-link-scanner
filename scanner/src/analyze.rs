@@ -31,6 +31,8 @@ pub struct PassResult {
     pub problematic_words: BTreeSet<String>,
     pub emoji: HashMap<String, EmojiKind>,
     pub emoji_combo: bool,
+    /// The page carries our og:site_name — a Teasy page on a custom domain.
+    pub own_marker: bool,
 }
 
 pub async fn run_pass(pass: &Pass, url: &str, cat: &Catalog, worker: &Worker) -> PassResult {
@@ -169,6 +171,13 @@ fn analyze_html(html: &str, base: &str, cat: &Catalog, r: &mut PassResult, short
     }
 
     let doc = Html::parse_document(html);
+
+    let site_name = Selector::parse(r#"meta[property="og:site_name"]"#).unwrap();
+    let own = doc.select(&site_name).any(|el| el.value().attr("content").map(str::trim) == Some(cat.own_site_name.as_str()));
+    if own && !r.own_marker {
+        log!("[{tag}] own page: og:site_name \"{}\"", cat.own_site_name);
+        r.own_marker = true;
+    }
 
     // Instant redirects that live inside the page: meta refresh and location = "..."
     let mut targets: Vec<(String, &str)> = Vec::new();
@@ -378,5 +387,18 @@ mod tests {
         let doc = Html::parse_document(page);
         assert_eq!(trampoline_target(&doc, "https://gaml.io/anna").as_deref(), Some("https://gaml.io/anna?t=TOKEN"));
         assert_eq!(trampoline_target(&doc, "https://other.io/anna"), None);
+    }
+
+    #[test]
+    fn detects_own_site_name() {
+        let cat = Catalog::load("catalog.json").unwrap();
+        let run = |html: &str| {
+            let mut r = PassResult::default();
+            analyze_html(html, "https://custom.example/anna", &cat, &mut r, &mut BTreeSet::new(), "test");
+            r.own_marker
+        };
+        assert!(run(r#"<head><meta property="og:site_name" content="Teasy"></head>"#));
+        assert!(!run(r#"<head><meta property="og:site_name" content="Linktree"></head>"#));
+        assert!(!run(r#"<body>Teasy</body>"#));
     }
 }

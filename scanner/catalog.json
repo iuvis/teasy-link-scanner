@@ -12,6 +12,7 @@
   },
 
   "own_domains": ["teasy.link"],
+  "own_site_name": "Teasy",
 
   "domain_groups": [
     {

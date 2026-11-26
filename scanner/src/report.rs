@@ -3,20 +3,20 @@ use crate::catalog::{Catalog, EmojiKind, Where};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct Report {
     pub score: u32,
     pub findings: Vec<Finding>,
     pub words: WordsOut,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 pub struct WordsOut {
     pub bad: Vec<String>,
     pub problematic: Vec<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Finding {
     InstantRedirect { severity: &'static str, to: String },

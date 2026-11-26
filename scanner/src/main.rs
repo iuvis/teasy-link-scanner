@@ -10,13 +10,17 @@ macro_rules! regex {
 }
 
 mod analyze;
+mod api;
 mod catalog;
 mod report;
 mod validate;
 mod worker;
 
 use analyze::Pass;
+use catalog::Catalog;
 use std::process::ExitCode;
+use url::Url;
+use worker::Worker;
 
 const PASSES: [Pass; 3] = [
     Pass {
@@ -40,8 +44,27 @@ const PASSES: [Pass; 3] = [
 async fn main() -> ExitCode {
     let Some(arg) = std::env::args().nth(1) else {
         log!("usage: scanner <link>   e.g. scanner competitor.com/username");
+        log!("       scanner serve    HTTP API");
         return ExitCode::from(1);
     };
+
+    let (cat, worker) = match load() {
+        Ok(v) => v,
+        Err(e) => {
+            log!("{e}");
+            return ExitCode::from(1);
+        }
+    };
+
+    if arg == "serve" {
+        return match api::serve(cat, worker).await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                log!("{e}");
+                ExitCode::from(1)
+            }
+        };
+    }
 
     let url = match validate::normalize_input(&arg) {
         Ok(u) => u,
@@ -50,38 +73,36 @@ async fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
+    let Some(report) = scan(&url, &cat, &worker).await else {
+        println!("{}", serde_json::json!({ "error": "unreachable" }));
+        return ExitCode::from(2);
+    };
+    println!("{}", serde_json::to_string_pretty(&report).unwrap());
+    ExitCode::SUCCESS
+}
 
+fn load() -> Result<(Catalog, Worker), String> {
     let (Ok(worker_url), Ok(scan_key)) = (std::env::var("WORKER_URL"), std::env::var("SCAN_KEY")) else {
-        log!("WORKER_URL and SCAN_KEY must be set");
-        return ExitCode::from(1);
+        return Err("WORKER_URL and SCAN_KEY must be set".into());
     };
     let catalog_path = std::env::var("CATALOG_PATH").unwrap_or_else(|_| "catalog.json".into());
+    let cat = Catalog::load(&catalog_path).map_err(|e| format!("catalog error ({catalog_path}): {e}"))?;
+    Ok((cat, Worker::new(worker_url, scan_key)))
+}
 
-    let cat = match catalog::Catalog::load(&catalog_path) {
-        Ok(c) => c,
-        Err(e) => {
-            log!("catalog error ({catalog_path}): {e}");
-            return ExitCode::from(1);
-        }
-    };
-    let worker = worker::Worker::new(worker_url, scan_key);
-
+/// One scan: all passes in parallel, then the report. `None` = unreachable in every pass.
+async fn scan(url: &Url, cat: &Catalog, worker: &Worker) -> Option<report::Report> {
     log!("scanning {url}");
-    let results = futures::future::join_all(
-        PASSES.iter().map(|p| analyze::run_pass(p, url.as_str(), &cat, &worker)),
-    )
-    .await;
+    let results = futures::future::join_all(PASSES.iter().map(|p| analyze::run_pass(p, url.as_str(), cat, worker))).await;
     let passes: Vec<_> = PASSES.iter().zip(results).collect();
 
     if !passes.iter().any(|(_, r)| r.reachable) {
         log!("page is unreachable in every pass");
-        println!("{}", serde_json::json!({ "error": "unreachable" }));
-        return ExitCode::from(2);
+        return None;
     }
 
     // Our own links are still scanned for real, so the response time looks the same.
-    let own = cat.is_own(url.host_str().unwrap_or(""));
-    let report = report::build(&cat, &passes, own);
-    println!("{}", serde_json::to_string_pretty(&report).unwrap());
-    ExitCode::SUCCESS
+    // Own = our domain, or a custom domain whose page carries our og:site_name.
+    let own = cat.is_own(url.host_str().unwrap_or("")) || passes.iter().any(|(_, r)| r.own_marker);
+    Some(report::build(cat, &passes, own))
 }
