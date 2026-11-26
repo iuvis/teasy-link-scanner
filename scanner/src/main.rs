@@ -73,7 +73,7 @@ async fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let Some(report) = scan(&url, &cat, &worker).await else {
+    let Some((report, _)) = scan(&url, &cat, &worker).await else {
         println!("{}", serde_json::json!({ "error": "unreachable" }));
         return ExitCode::from(2);
     };
@@ -91,7 +91,7 @@ fn load() -> Result<(Catalog, Worker), String> {
 }
 
 /// One scan: all passes in parallel, then the report. `None` = unreachable in every pass.
-async fn scan(url: &Url, cat: &Catalog, worker: &Worker) -> Option<report::Report> {
+async fn scan(url: &Url, cat: &Catalog, worker: &Worker) -> Option<(report::Report, report::Internal)> {
     log!("scanning {url}");
     let results = futures::future::join_all(PASSES.iter().map(|p| analyze::run_pass(p, url.as_str(), cat, worker))).await;
     let passes: Vec<_> = PASSES.iter().zip(results).collect();
@@ -102,7 +102,7 @@ async fn scan(url: &Url, cat: &Catalog, worker: &Worker) -> Option<report::Repor
     }
 
     // Our own links are still scanned for real, so the response time looks the same.
-    // Own = our domain, or a custom domain whose page carries our og:site_name.
+    // Own = our domain, or a custom domain whose page carries <meta name="teasy" content="1">.
     let own = cat.is_own(url.host_str().unwrap_or("")) || passes.iter().any(|(_, r)| r.own_marker);
     Some(report::build(cat, &passes, own))
 }

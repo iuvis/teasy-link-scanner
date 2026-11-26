@@ -33,6 +33,14 @@ struct App {
     /// ip key → (UTC day number, scans that day)
     limits: Mutex<HashMap<String, (u64, u32)>>,
     db: Mutex<Connection>,
+    telegram: Option<Telegram>,
+}
+
+/// Internal copy of every fresh scan goes to our Telegram chat.
+struct Telegram {
+    token: String,
+    chat_id: String,
+    thread_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -85,6 +93,18 @@ pub async fn serve(cat: Catalog, worker: Worker) -> Result<(), String> {
         return Err("ALLOWED_ORIGINS is empty".into());
     }
 
+    // Optional: without token and chat the API works, just without reports to Telegram.
+    let set = |name| std::env::var(name).ok().filter(|v: &String| !v.is_empty());
+    let telegram = match (set("TELEGRAM_BOT_TOKEN"), set("TELEGRAM_CHAT_ID")) {
+        (Some(token), Some(chat_id)) => {
+            Some(Telegram { token, chat_id, thread_id: std::env::var("TELEGRAM_THREAD_ID").ok().filter(|t| !t.is_empty()) })
+        }
+        _ => {
+            log!("[api] TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set: telegram reports off");
+            None
+        }
+    };
+
     let app = Arc::new(App {
         cat,
         worker,
@@ -95,6 +115,7 @@ pub async fn serve(cat: Catalog, worker: Worker) -> Result<(), String> {
         cache: Mutex::new(HashMap::new()),
         limits: Mutex::new(HashMap::new()),
         db: Mutex::new(db),
+        telegram,
     });
 
     // CORS only stops other sites' pages in a browser; scripts are stopped by Turnstile.
@@ -162,9 +183,16 @@ async fn scan(
     }
 
     log!("[api] {ip} scan {key}");
-    let Some(report) = crate::scan(&url, &app.cat, &app.worker).await else {
+    let Some((report, internal)) = crate::scan(&url, &app.cat, &app.worker).await else {
         return error(StatusCode::UNPROCESSABLE_ENTITY, "unreachable");
     };
+
+    // In the background: the user's response doesn't wait for Telegram.
+    if app.telegram.is_some() {
+        let text = telegram_text(&key, ip, &report, &internal);
+        let app = app.clone();
+        tokio::spawn(async move { send_telegram(&app, text).await });
+    }
 
     {
         let mut cache = app.cache.lock().unwrap();
@@ -172,6 +200,39 @@ async fn scan(
         cache.insert(key, (Instant::now(), report.clone()));
     }
     (StatusCode::OK, Json(json!(report)))
+}
+
+/// Plain text, no Markdown: URLs and domains would break its escaping.
+fn telegram_text(url: &str, ip: IpAddr, report: &Report, internal: &crate::report::Internal) -> String {
+    let shown = if internal.own {
+        format!("{} (own page; honest score {})", report.score, internal.score)
+    } else {
+        report.score.to_string()
+    };
+    let text = format!(
+        "Scan: {url}\nIP: {ip}\nUser saw: {shown}\nFindings: {}\nBad words: {}\nProblematic words: {}\n\nBreakdown:\n{}",
+        serde_json::to_string(&report.findings).unwrap_or_default(),
+        report.words.bad.join(", "),
+        report.words.problematic.join(", "),
+        internal.notes.join("\n"),
+    );
+    // Telegram limit is 4096 characters.
+    text.chars().take(4000).collect()
+}
+
+async fn send_telegram(app: &App, text: String) {
+    let Some(tg) = &app.telegram else { return };
+    let mut form = vec![("chat_id", tg.chat_id.clone()), ("text", text), ("disable_web_page_preview", "true".into())];
+    if let Some(thread) = &tg.thread_id {
+        form.push(("message_thread_id", thread.clone()));
+    }
+    let res = app.http.post(format!("https://api.telegram.org/bot{}/sendMessage", tg.token)).form(&form).send().await;
+    match res {
+        Ok(r) if r.status().is_success() => {}
+        Ok(r) => log!("[tg] {}: {}", r.status(), r.text().await.unwrap_or_default()),
+        // without_url: the URL contains the bot token, it must not end up in logs.
+        Err(e) => log!("[tg] send failed: {}", e.without_url()),
+    }
 }
 
 /// Behind the Cloudflare tunnel the real visitor IP is only in CF-Connecting-IP.

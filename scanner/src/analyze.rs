@@ -31,7 +31,7 @@ pub struct PassResult {
     pub problematic_words: BTreeSet<String>,
     pub emoji: HashMap<String, EmojiKind>,
     pub emoji_combo: bool,
-    /// The page carries our og:site_name — a Teasy page on a custom domain.
+    /// The page carries <meta name="teasy" content="1"> — a Teasy page on a custom domain.
     pub own_marker: bool,
 }
 
@@ -172,10 +172,11 @@ fn analyze_html(html: &str, base: &str, cat: &Catalog, r: &mut PassResult, short
 
     let doc = Html::parse_document(html);
 
-    let site_name = Selector::parse(r#"meta[property="og:site_name"]"#).unwrap();
-    let own = doc.select(&site_name).any(|el| el.value().attr("content").map(str::trim) == Some(cat.own_site_name.as_str()));
+    // Our pages on custom domains carry <meta name="teasy" content="1">.
+    let marker = Selector::parse(r#"meta[name="teasy"]"#).unwrap();
+    let own = doc.select(&marker).any(|el| el.value().attr("content").map(str::trim) == Some("1"));
     if own && !r.own_marker {
-        log!("[{tag}] own page: og:site_name \"{}\"", cat.own_site_name);
+        log!("[{tag}] own page: meta teasy=1");
         r.own_marker = true;
     }
 
@@ -372,7 +373,7 @@ mod tests {
         assert!(short.contains("https://bit.ly/abc123"));
         assert_eq!(r.bad_words.iter().collect::<Vec<_>>(), ["nsfw", "xxx"]);
         let p: Vec<_> = r.problematic_words.iter().map(|s| s.as_str()).collect();
-        assert_eq!(p, ["exclusive content", "link in bio", "my page", "sexy"]);
+        assert_eq!(p, ["exclusive content", "my page", "sexy"]);
         assert!(r.emoji_combo);
         assert_eq!(r.emoji.len(), 3);
     }
@@ -397,8 +398,8 @@ mod tests {
             analyze_html(html, "https://custom.example/anna", &cat, &mut r, &mut BTreeSet::new(), "test");
             r.own_marker
         };
-        assert!(run(r#"<head><meta property="og:site_name" content="Teasy"></head>"#));
-        assert!(!run(r#"<head><meta property="og:site_name" content="Linktree"></head>"#));
-        assert!(!run(r#"<body>Teasy</body>"#));
+        assert!(run(r#"<head><meta name="teasy" content="1" /></head>"#));
+        assert!(!run(r#"<head><meta name="teasy" content="0"></head>"#));
+        assert!(!run(r#"<head><meta property="og:site_name" content="TeasyLink"></head>"#));
     }
 }

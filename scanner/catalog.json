@@ -12,7 +12,6 @@
   },
 
   "own_domains": ["teasy.link"],
-  "own_site_name": "Teasy",
 
   "domain_groups": [
     {
@@ -78,7 +77,9 @@
 
   "words": {
     "bad": [
-      "onlyfans", "0nlyfans", "onlyf4ns", "fansly", "nsfw", "18+", "xxx",
+      "onlyfans", "0nlyfans", "onlyf4ns", "only fans", "fansly", "fanvue", "loyalfans",
+      "fancentro", "manyvids", "justforfans", "just for fans", "fanfix",
+      "adult content", "spicy site", "nsfw", "18+", "xxx",
       "porn", "p0rn", "pr0n", "nude", "nudes", "nud3s", "naked", "sex", "s3x",
       "seggs", "horny", "explicit", "uncensored", "erotic", "lewd", "hardcore",
       "fetish", "kink", "bdsm", "milf", "boobs", "tits", "pussy", "cock", "dick",
@@ -88,10 +89,9 @@
     ],
     "problematic": [
       "exclusive", "exclusive content", "private", "vip", "premium content",
-      "unlock", "unlocked", "subscribe", "free trial", "full video", "uncut",
-      "custom content", "custom videos", "dm me", "link in bio", "my page",
-      "spicy", "spicy content", "naughty", "flirty", "sexy", "s3xy", "sexxy",
-      "top 0.1%", "top 1%", "content creator", "accountant", "corn"
+      "free trial", "full video",
+      "custom content", "custom videos", "dm me", "my page",
+      "spicy", "spicy content", "naughty", "flirty", "sexy", "s3xy", "sexxy"
     ]
   },
 
