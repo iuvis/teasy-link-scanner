@@ -1,0 +1,11 @@
+name = "teasy-scanner-worker"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+workers_dev = false
+
+routes = [
+  { pattern = "scanner.teasy.link", custom_domain = true }
+]
+
+# Secret is not stored here:  npx wrangler secret put SCAN_KEY
+# For local `wrangler dev`, put SCAN_KEY=... into worker/.dev.vars

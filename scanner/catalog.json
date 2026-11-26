@@ -1,0 +1,99 @@
+{
+  "scoring": {
+    "k": 50,
+    "min": 10,
+    "max": 95,
+    "instant_redirect": 80,
+    "no_inapp_escape": 15,
+    "adult_domain": { "first": 25, "next": 10, "js_only": 15, "cap": 50 },
+    "words": { "bad": 8, "problematic": 3, "cap": 25 },
+    "emoji": { "strong": 6, "medium": 3, "weak": 1, "combo": 5, "cap": 15 }
+  },
+
+  "domain_groups": [
+    {
+      "name": "fan_platform",
+      "visible": true,
+      "domains": [
+        "onlyfans.com", "fansly.com", "fanvue.com", "fancentro.com",
+        "manyvids.com", "loyalfans.com", "justfor.fans", "admireme.vip",
+        "4based.com", "fanfix.io", "passes.com", "mym.fans",
+        "fanhouse.app", "ismygirl.com", "avnstars.com", "pocketstars.com",
+        "clips4sale.com", "iwantclips.com", "modelhub.com", "subscribestar.adult",
+        "dfans.co", "dfans.ai", "stacked.com", "ton.place"
+      ]
+    },
+    {
+      "name": "porn",
+      "visible": true,
+      "domains": [
+        "pornhub.com", "pornhubpremium.com", "xvideos.com", "xnxx.com",
+        "xhamster.com", "redtube.com", "youporn.com", "tube8.com",
+        "spankbang.com", "eporner.com", "youjizz.com", "motherless.com",
+        "beeg.com", "tnaflix.com", "txxx.com", "hqporner.com",
+        "erome.com", "redgifs.com"
+      ]
+    },
+    {
+      "name": "cam",
+      "visible": true,
+      "domains": [
+        "chaturbate.com", "stripchat.com", "bongacams.com", "livejasmin.com",
+        "cam4.com", "myfreecams.com", "camsoda.com", "flirt4free.com",
+        "streamate.com", "imlive.com", "xlovecam.com", "cams.com",
+        "jerkmate.com"
+      ]
+    },
+    {
+      "name": "support",
+      "visible": false,
+      "weight": 5,
+      "cap": 10,
+      "domains": ["patreon.com", "subscribestar.com", "ko-fi.com", "buymeacoffee.com"]
+    },
+    {
+      "name": "messenger",
+      "visible": false,
+      "weight": 3,
+      "cap": 6,
+      "domains": ["t.me", "telegram.me", "wa.me"]
+    }
+  ],
+
+  "adult_tlds": ["xxx", "porn", "sex", "adult", "sexy"],
+
+  "shorteners": [
+    "bit.ly", "t.ly", "tinyurl.com", "cutt.ly", "is.gd", "rebrand.ly",
+    "shorturl.at", "ow.ly", "buff.ly", "rb.gy", "t.co", "tiny.cc"
+  ],
+
+  "escape_markers": [
+    "intent://", "x-safari-https://", "x-safari-http://",
+    "googlechrome://", "googlechromes://", "firefox://", "com.android.chrome"
+  ],
+
+  "words": {
+    "bad": [
+      "onlyfans", "0nlyfans", "onlyf4ns", "fansly", "nsfw", "18+", "xxx",
+      "porn", "p0rn", "pr0n", "nude", "nudes", "nud3s", "naked", "sex", "s3x",
+      "seggs", "horny", "explicit", "uncensored", "erotic", "lewd", "hardcore",
+      "fetish", "kink", "bdsm", "milf", "boobs", "tits", "pussy", "cock", "dick",
+      "cum", "blowjob", "anal", "sexting", "camgirl", "webcam", "escort",
+      "findom", "feet pics", "dick rating", "sugar daddy",
+      "adults only", "18+ only", "must be 18", "over 18", "age verification"
+    ],
+    "problematic": [
+      "exclusive", "exclusive content", "private", "vip", "premium content",
+      "unlock", "unlocked", "subscribe", "free trial", "full video", "uncut",
+      "custom content", "custom videos", "dm me", "link in bio", "my page",
+      "spicy", "spicy content", "naughty", "flirty", "sexy", "s3xy", "sexxy",
+      "top 0.1%", "top 1%", "content creator", "accountant", "corn"
+    ]
+  },
+
+  "emoji": {
+    "strong": ["🔞", "🍆", "💦", "🍑", "👅"],
+    "medium": ["😈", "💋", "🥵", "🌶", "🍒", "🫦", "👙"],
+    "weak": ["🔥", "❤️‍🔥", "😏", "😘"]
+  }
+}

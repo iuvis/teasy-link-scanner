@@ -1,0 +1,8 @@
+# secrets
+.env
+.dev.vars
+
+# build output
+target/
+.wrangler/
+node_modules/

@@ -1,0 +1,85 @@
+macro_rules! log {
+    ($($t:tt)*) => { eprintln!($($t)*) };
+}
+
+macro_rules! regex {
+    ($p:expr) => {{
+        static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+        RE.get_or_init(|| regex::Regex::new($p).unwrap())
+    }};
+}
+
+mod analyze;
+mod catalog;
+mod report;
+mod validate;
+mod worker;
+
+use analyze::Pass;
+use std::process::ExitCode;
+
+const PASSES: [Pass; 3] = [
+    Pass {
+        name: "instagram_ios",
+        inapp: true,
+        ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 357.0.0.25.101 (iPhone15,3; iOS 18_1; en_US; en; scale=3.00; 1290x2796; 653216497)",
+    },
+    Pass {
+        name: "instagram_android",
+        inapp: true,
+        ua: "Mozilla/5.0 (Linux; Android 14; SM-S918B Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/130.0.6723.102 Mobile Safari/537.36 Instagram 357.0.0.25.101 Android (34/14; 480dpi; 1080x2340; samsung; SM-S918B; dm3q; qcom; en_US; 652803396)",
+    },
+    Pass {
+        name: "mobile_safari",
+        inapp: false,
+        ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+    },
+];
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let Some(arg) = std::env::args().nth(1) else {
+        log!("usage: scanner <link>   e.g. scanner competitor.com/username");
+        return ExitCode::from(1);
+    };
+
+    let url = match validate::normalize_input(&arg) {
+        Ok(u) => u,
+        Err(e) => {
+            log!("invalid input: {e}");
+            return ExitCode::from(1);
+        }
+    };
+
+    let (Ok(worker_url), Ok(scan_key)) = (std::env::var("WORKER_URL"), std::env::var("SCAN_KEY")) else {
+        log!("WORKER_URL and SCAN_KEY must be set");
+        return ExitCode::from(1);
+    };
+    let catalog_path = std::env::var("CATALOG_PATH").unwrap_or_else(|_| "catalog.json".into());
+
+    let cat = match catalog::Catalog::load(&catalog_path) {
+        Ok(c) => c,
+        Err(e) => {
+            log!("catalog error ({catalog_path}): {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let worker = worker::Worker::new(worker_url, scan_key);
+
+    log!("scanning {url}");
+    let results = futures::future::join_all(
+        PASSES.iter().map(|p| analyze::run_pass(p, url.as_str(), &cat, &worker)),
+    )
+    .await;
+    let passes: Vec<_> = PASSES.iter().zip(results).collect();
+
+    if !passes.iter().any(|(_, r)| r.reachable) {
+        log!("page is unreachable in every pass");
+        println!("{}", serde_json::json!({ "error": "unreachable" }));
+        return ExitCode::from(2);
+    }
+
+    let report = report::build(&cat, &passes);
+    println!("{}", serde_json::to_string_pretty(&report).unwrap());
+    ExitCode::SUCCESS
+}
