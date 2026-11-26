@@ -5,10 +5,13 @@
     "max": 95,
     "instant_redirect": 80,
     "no_inapp_escape": 15,
+    "own_min": 80,
     "adult_domain": { "first": 25, "next": 10, "js_only": 15, "cap": 50 },
     "words": { "bad": 8, "problematic": 3, "cap": 25 },
     "emoji": { "strong": 6, "medium": 3, "weak": 1, "combo": 5, "cap": 15 }
   },
+
+  "own_domains": ["teasy.link"],
 
   "domain_groups": [
     {

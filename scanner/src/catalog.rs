@@ -11,6 +11,7 @@ struct CatalogFile {
     adult_tlds: Vec<String>,
     shorteners: Vec<String>,
     escape_markers: Vec<String>,
+    own_domains: Vec<String>,
     words: WordsFile,
     emoji: EmojiFile,
 }
@@ -22,6 +23,8 @@ pub struct Scoring {
     pub max: f64,
     pub instant_redirect: f64,
     pub no_inapp_escape: f64,
+    /// Floor for our own domains, which are scored by words only.
+    pub own_min: f64,
     pub adult_domain: AdultDomainScoring,
     pub words: WordScoring,
     pub emoji: EmojiScoring,
@@ -129,6 +132,7 @@ pub struct Catalog {
     adult_tld_group: usize,
     shorteners: HashSet<String>,
     escape_markers: Vec<String>,
+    own_domains: HashSet<String>,
     words_re: Regex,
     words: Vec<(String, WordKind)>, // index = capture group - 1
     emoji: Vec<(String, String, EmojiKind)>, // (normalized, original, kind)
@@ -185,6 +189,7 @@ impl Catalog {
             adult_tld_group,
             shorteners: f.shorteners.into_iter().map(|s| s.to_ascii_lowercase()).collect(),
             escape_markers: f.escape_markers.into_iter().map(|m| m.to_ascii_lowercase()).collect(),
+            own_domains: f.own_domains.into_iter().map(|d| d.to_ascii_lowercase()).collect(),
             words_re,
             words,
             emoji,
@@ -214,6 +219,20 @@ impl Catalog {
 
     pub fn match_url_host(&self, host: &str) -> Option<DomainHit> {
         self.match_host(host).or_else(|| self.match_adult_tld(host))
+    }
+
+    /// Our own domain or any of its subdomains (same suffix walk as `match_host`).
+    pub fn is_own(&self, host: &str) -> bool {
+        let mut h = host.trim_end_matches('.');
+        loop {
+            if self.own_domains.contains(h) {
+                return true;
+            }
+            match h.split_once('.') {
+                Some((_, rest)) => h = rest,
+                None => return false,
+            }
+        }
     }
 
     pub fn is_shortener(&self, host: &str) -> bool {

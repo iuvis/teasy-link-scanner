@@ -79,7 +79,9 @@ async fn main() -> ExitCode {
         return ExitCode::from(2);
     }
 
-    let report = report::build(&cat, &passes);
+    // Our own links are still scanned for real, so the response time looks the same.
+    let own = cat.is_own(url.host_str().unwrap_or(""));
+    let report = report::build(&cat, &passes, own);
     println!("{}", serde_json::to_string_pretty(&report).unwrap());
     ExitCode::SUCCESS
 }

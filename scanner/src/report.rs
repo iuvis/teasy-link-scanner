@@ -31,7 +31,8 @@ pub enum Finding {
 
 /// Risk points R are summed per category (each with its own cap), then
 /// score = min + (max − min) · e^(−R/k). Lower k = stricter scores.
-pub fn build(cat: &Catalog, passes: &[(&Pass, PassResult)]) -> Report {
+/// `own` (our domain): the score counts words only, floored at `own_min`, and findings are empty.
+pub fn build(cat: &Catalog, passes: &[(&Pass, PassResult)], own: bool) -> Report {
     let s = &cat.scoring;
     let mut risk = 0.0;
     let mut findings = Vec::new();
@@ -134,8 +135,14 @@ pub fn build(cat: &Catalog, passes: &[(&Pass, PassResult)]) -> Report {
     }
     risk += emoji_pts;
 
-    let score = (s.min + (s.max - s.min) * (-risk / s.k).exp()).round().clamp(s.min, s.max) as u32;
+    let to_score = |r: f64, floor: f64| (s.min + (s.max - s.min) * (-r / s.k).exp()).round().clamp(floor, s.max) as u32;
+    let mut score = to_score(risk, s.min);
     log!("[score] total risk {risk} -> score {score}");
+    if own {
+        score = to_score(word_pts, s.own_min);
+        findings.clear();
+        log!("[score] own domain: words only, risk {word_pts} -> score {score} (floor {}), findings cleared", s.own_min);
+    }
 
     Report {
         score,
