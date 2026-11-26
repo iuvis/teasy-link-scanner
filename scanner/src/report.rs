@@ -19,13 +19,8 @@ pub struct WordsOut {
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Finding {
-    InstantRedirect { severity: &'static str, to: String, via: String },
-    AdultDomain {
-        severity: &'static str,
-        domain: String,
-        #[serde(rename = "where")]
-        place: &'static str,
-    },
+    InstantRedirect { severity: &'static str, to: String },
+    AdultDomain { severity: &'static str, domain: String },
     NoInappEscape { severity: &'static str },
 }
 
@@ -41,7 +36,7 @@ pub fn build(cat: &Catalog, passes: &[(&Pass, PassResult)], own: bool) -> Report
     if let Some((to, via)) = passes.iter().find_map(|(_, r)| r.instant_redirect.clone()) {
         log!("[score] instant redirect to {to} ({via}): +{}", s.instant_redirect);
         risk += s.instant_redirect;
-        findings.push(Finding::InstantRedirect { severity: "critical", to, via });
+        findings.push(Finding::InstantRedirect { severity: "critical", to });
     }
 
     // Domains: merge passes, keep the strongest place per domain.
@@ -69,7 +64,7 @@ pub fn build(cat: &Catalog, passes: &[(&Pass, PassResult)], own: bool) -> Report
         };
         log!("[score] adult domain {d} in {}: +{p}", w.as_str());
         adult_pts += p;
-        findings.push(Finding::AdultDomain { severity: "high", domain: d.clone(), place: w.as_str() });
+        findings.push(Finding::AdultDomain { severity: "high", domain: d.clone() });
     }
     if adult_pts > s.adult_domain.cap {
         log!("[score] adult domains capped {adult_pts} -> {}", s.adult_domain.cap);
