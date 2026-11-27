@@ -190,11 +190,18 @@ async fn scan(
         return error(StatusCode::TOO_MANY_REQUESTS, "rate_limited");
     }
 
-    // The permit lives until the scan ends; the semaphore is never closed, so acquire cannot fail.
-    let _slot = app.scan_slots.acquire().await.expect("semaphore closed");
-    log!("[api] {ip} scan {key}");
-    let Some((report, internal)) = crate::scan(&url, &app.cat, &app.worker).await else {
-        return error(StatusCode::UNPROCESSABLE_ENTITY, "unreachable");
+    // A direct link to an adult domain is answered at once: no Worker, no waiting for a scan slot.
+    let (report, internal) = if let Some(r) = crate::direct_adult(&url, &app.cat) {
+        log!("[api] {ip} {key} direct adult domain, not scanned");
+        r
+    } else {
+        // The permit lives until the scan ends; the semaphore is never closed, so acquire cannot fail.
+        let _slot = app.scan_slots.acquire().await.expect("semaphore closed");
+        log!("[api] {ip} scan {key}");
+        let Some(r) = crate::scan(&url, &app.cat, &app.worker).await else {
+            return error(StatusCode::UNPROCESSABLE_ENTITY, "unreachable");
+        };
+        r
     };
 
     // In the background: the user's response doesn't wait for Telegram.

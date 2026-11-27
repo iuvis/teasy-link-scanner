@@ -31,6 +31,20 @@ pub struct Internal {
     pub notes: Vec<String>,
 }
 
+/// The link itself points to an adult domain from the catalog: the lowest score, nothing is scanned.
+/// Shown to the user as an instant redirect to that domain.
+pub fn direct_adult(cat: &Catalog, domain: &str, group: &str) -> (Report, Internal) {
+    let score = cat.scoring.min.round() as u32;
+    let note = format!("direct link to adult domain {domain} ({group}): lowest score {score}, no scan");
+    log!("[score] {note}");
+    let report = Report {
+        score,
+        findings: vec![Finding::InstantRedirect { severity: "critical", to: domain.to_string() }],
+        words: WordsOut { bad: Vec::new(), problematic: Vec::new() },
+    };
+    (report, Internal { score, own: false, notes: vec![note] })
+}
+
 /// Risk points R are summed per category (each with its own cap), then
 /// score = min + (max − min) · e^(−R/k). Lower k = stricter scores.
 /// `own` (our domain): the score counts words only, floored at `own_min`, and findings are empty.

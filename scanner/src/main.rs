@@ -73,7 +73,11 @@ async fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let Some((report, _)) = scan(&url, &cat, &worker).await else {
+    let result = match direct_adult(&url, &cat) {
+        Some(r) => Some(r),
+        None => scan(&url, &cat, &worker).await,
+    };
+    let Some((report, _)) = result else {
         println!("{}", serde_json::json!({ "error": "unreachable" }));
         return ExitCode::from(2);
     };
@@ -88,6 +92,14 @@ fn load() -> Result<(Catalog, Worker), String> {
     let catalog_path = std::env::var("CATALOG_PATH").unwrap_or_else(|_| "catalog.json".into());
     let cat = Catalog::load(&catalog_path).map_err(|e| format!("catalog error ({catalog_path}): {e}"))?;
     Ok((cat, Worker::new(worker_url, scan_key)))
+}
+
+/// The link itself leads to an adult domain of the catalog (visible groups and adult TLDs):
+/// the answer is known from the domain alone, so no request goes to the Worker.
+pub fn direct_adult(url: &Url, cat: &Catalog) -> Option<(report::Report, report::Internal)> {
+    let hit = cat.match_url_host(&url.host_str()?.to_ascii_lowercase())?;
+    let group = &cat.groups[hit.group];
+    group.visible.then(|| report::direct_adult(cat, &hit.domain, &group.name))
 }
 
 /// One scan: the passes run one after another (a heavy page costs ~50 MB per pass, three at once would triple the peak),
