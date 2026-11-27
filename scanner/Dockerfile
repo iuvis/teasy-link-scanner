@@ -12,3 +12,4 @@ ENV DB_PATH=/data/scanner.db
 RUN mkdir /data
 EXPOSE 8080
 ENTRYPOINT ["scanner"]
+CMD ["serve"]

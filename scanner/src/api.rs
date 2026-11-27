@@ -1,4 +1,4 @@
-//! HTTP API: `POST /scan {url, token}` → report JSON.
+//! HTTP API: `POST /api/scanner/scan {url, token}` → report JSON.
 //! Order: Turnstile → validate URL → cache → daily limit → scan.
 
 use crate::catalog::Catalog;
@@ -134,7 +134,7 @@ pub async fn serve(cat: Catalog, worker: Worker) -> Result<(), String> {
         // Chrome blocks a public page calling 127.0.0.1 / LAN unless the preflight allows it.
         // Matters when the API runs locally; behind the public tunnel the header is simply not asked for.
         .allow_private_network(true);
-    let router = Router::new().route("/scan", post(scan)).layer(cors).with_state(app);
+    let router = Router::new().route("/api/scanner/scan", post(scan)).layer(cors).with_state(app);
 
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await.map_err(|e| e.to_string())?;
     log!("[api] listening on :{port}, origins {origins_raw}, daily limit {daily_limit}, max {max_scans} scans at once, cache {cache_hours}h, db {db_path}");
