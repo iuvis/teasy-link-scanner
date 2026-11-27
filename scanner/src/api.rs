@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tokio::sync::Semaphore;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 const SITEVERIFY: &str = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
@@ -27,6 +28,8 @@ struct App {
     http: reqwest::Client,
     turnstile_secret: String,
     daily_limit: u32,
+    /// Caps simultaneous scans: a heavy page costs ~135 MB of RAM, the rest wait in line.
+    scan_slots: Semaphore,
     cache_ttl: Duration,
     /// url → (stored at, report)
     cache: Mutex<HashMap<String, (Instant, Report)>>,
@@ -79,6 +82,10 @@ pub async fn serve(cat: Catalog, worker: Worker) -> Result<(), String> {
     let origins_raw = env("ALLOWED_ORIGINS")?;
     let daily_limit: u32 = env_or("DAILY_LIMIT", 10)?;
     let cache_hours: u64 = env_or("CACHE_TTL_HOURS", 6)?;
+    let max_scans: usize = env_or("MAX_CONCURRENT_SCANS", 2)?;
+    if max_scans == 0 {
+        return Err("MAX_CONCURRENT_SCANS must be at least 1".into());
+    }
     let port: u16 = env_or("PORT", 8080)?;
     let db_path = std::env::var("DB_PATH").unwrap_or_else(|_| "scanner.db".into());
 
@@ -111,6 +118,7 @@ pub async fn serve(cat: Catalog, worker: Worker) -> Result<(), String> {
         http: reqwest::Client::builder().timeout(Duration::from_secs(10)).build().map_err(|e| e.to_string())?,
         turnstile_secret,
         daily_limit,
+        scan_slots: Semaphore::new(max_scans),
         cache_ttl: Duration::from_secs(cache_hours * 3600),
         cache: Mutex::new(HashMap::new()),
         limits: Mutex::new(HashMap::new()),
@@ -129,7 +137,7 @@ pub async fn serve(cat: Catalog, worker: Worker) -> Result<(), String> {
     let router = Router::new().route("/scan", post(scan)).layer(cors).with_state(app);
 
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await.map_err(|e| e.to_string())?;
-    log!("[api] listening on :{port}, origins {origins_raw}, daily limit {daily_limit}, cache {cache_hours}h, db {db_path}");
+    log!("[api] listening on :{port}, origins {origins_raw}, daily limit {daily_limit}, max {max_scans} scans at once, cache {cache_hours}h, db {db_path}");
     axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())
         .await
         .map_err(|e| e.to_string())
@@ -182,6 +190,8 @@ async fn scan(
         return error(StatusCode::TOO_MANY_REQUESTS, "rate_limited");
     }
 
+    // The permit lives until the scan ends; the semaphore is never closed, so acquire cannot fail.
+    let _slot = app.scan_slots.acquire().await.expect("semaphore closed");
     log!("[api] {ip} scan {key}");
     let Some((report, internal)) = crate::scan(&url, &app.cat, &app.worker).await else {
         return error(StatusCode::UNPROCESSABLE_ENTITY, "unreachable");

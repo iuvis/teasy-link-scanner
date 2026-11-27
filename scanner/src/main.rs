@@ -90,10 +90,14 @@ fn load() -> Result<(Catalog, Worker), String> {
     Ok((cat, Worker::new(worker_url, scan_key)))
 }
 
-/// One scan: all passes in parallel, then the report. `None` = unreachable in every pass.
+/// One scan: the passes run one after another (a heavy page costs ~50 MB per pass, three at once would triple the peak),
+/// then the report. `None` = unreachable in every pass.
 async fn scan(url: &Url, cat: &Catalog, worker: &Worker) -> Option<(report::Report, report::Internal)> {
     log!("scanning {url}");
-    let results = futures::future::join_all(PASSES.iter().map(|p| analyze::run_pass(p, url.as_str(), cat, worker))).await;
+    let mut results = Vec::with_capacity(PASSES.len());
+    for p in &PASSES {
+        results.push(analyze::run_pass(p, url.as_str(), cat, worker).await);
+    }
     let passes: Vec<_> = PASSES.iter().zip(results).collect();
 
     if !passes.iter().any(|(_, r)| r.reachable) {
